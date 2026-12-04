@@ -56,7 +56,7 @@ function seed(){
   const m=[['Gravier 15/25','T'],['Gravier 5/15','T'],['Sable rivière','m³'],['Sable carrière','m³'],['Ciment','T']].map(([nom,unite])=>({id:uid(),nom,unite,seuil:0}));
   const id=n=>m.find(x=>x.nom===n).id;
   const L=[['2026-10-21','','Gravier 15/25',200.76],['2026-10-22','','Gravier 5/15',75],['2026-10-22','','Gravier 15/25',123],['2026-10-28','SPADA-MA','Sable rivière',32],['2026-11-02','SPADA-MA','Sable rivière',32],['2026-11-12','SPADA-MA','Sable rivière',32],['2026-11-13','SPADA-MA','Sable rivière',64],['2026-11-14','SPADA-MA','Sable rivière',64],['2026-11-14','','Gravier 5/15',25]];
-  return {mats:m,mv:L.map(([date,f,n,q],i)=>({id:uid()+i,type:'E',date,mat:id(n),qte:q,bon:'',fournisseur:f,obs:'',photo:null,ts:i}))};
+  return {mats:m,mv:L.map(([date,f,n,q],i)=>({id:uid()+i,type:'E',date,mat:id(n),qte:q,bon:'',fournisseur:f,obs:'',photo:null,ts:i})),ge:[]};
 }
 async function save(){await kvSet('state',S)}
 const matById=id=>S.mats.find(m=>m.id===id);
@@ -68,7 +68,7 @@ function statut(st,seuil){if(st<0)return['ERREUR','bad'];if(st===0)return['Ruptu
 
 /* ========= Navigation ========= */
 function go(v){document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));window.scrollTo(0,0);render(v)}
-function render(v){({stock:renderStock,entree:()=>fillSelects(),sortie:()=>{fillSelects();updDispo()},histo:renderHisto,reglages:renderMats})[v]?.()}
+function render(v){({stock:renderStock,entree:()=>fillSelects(),sortie:()=>{fillSelects();updDispo()},histo:renderHisto,ge:renderGE,reglages:renderMats})[v]?.()}
 function toast(t,snd){const e=document.getElementById('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2200);if(snd)({ok:sndOk,err:sndErr,del:sndDel})[snd]?.()}
 const dlg=document.getElementById('dlg');
 function modal(html,acts=[{t:'Fermer'}]){return new Promise(res=>{const b=document.getElementById('dlgBody');b.innerHTML=html+'<div class="acts"></div>';const a=b.querySelector('.acts');acts.forEach((x,i)=>{const btn=document.createElement('button');btn.className='btn small '+(x.cls||'ghost');btn.textContent=x.t;btn.onclick=()=>{dlg.close();res(i)};a.appendChild(btn)});dlg.showModal()})}
@@ -153,10 +153,51 @@ function editMv(v,ph){const t=v.type;go(t==='E'?'entree':'sortie');const F=docum
   updUnit('f'+t);if(t==='S')updDispo();
   document.getElementById('sub'+t).textContent='Enregistrer la modification';document.getElementById('cancel'+t).style.display='block'}
 
+/* ========= Groupe Électrogène ========= */
+let geMonth=todayISO().slice(0,7);
+function geShiftMonth(d){let[y,m]=geMonth.split('-').map(Number);m+=d;if(m<1){m=12;y--}if(m>12){m=1;y++}geMonth=`${y}-${String(m).padStart(2,'0')}`;renderGE()}
+function geTab(t){document.querySelectorAll('.ge-tab').forEach(b=>b.classList.toggle('on',b.dataset.ge===t));document.getElementById('fGH').style.display=t==='H'?'':'none';document.getElementById('fGC').style.display=t==='C'?'':'none'}
+function renderGE(){
+  document.getElementById('geMonthLbl').textContent=new Date(geMonth+'-15').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+  const ge=S.ge||[];const entries=ge.filter(e=>e.date.startsWith(geMonth));
+  const totalH=entries.filter(e=>e.type==='H').reduce((s,e)=>s+e.heures,0);
+  const totalC=entries.filter(e=>e.type==='C').reduce((s,e)=>s+e.litres,0);
+  const conso=totalH>0?(totalC/totalH):0;
+  document.getElementById('geStats').innerHTML=
+    `<div class="ge-stat-card"><div class="ge-stat-val">${fmt(totalH)} <small>h</small></div><div class="ge-stat-lbl">Heures ce mois</div></div>`+
+    `<div class="ge-stat-card"><div class="ge-stat-val">${fmt(totalC)} <small>L</small></div><div class="ge-stat-lbl">Carburant ce mois</div></div>`+
+    `<div class="ge-stat-card"><div class="ge-stat-val">${totalH>0?fmt(conso):'—'} <small>${totalH>0?'L/h':''}</small></div><div class="ge-stat-lbl">Consommation</div></div>`;
+  const all=entries.sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
+  document.getElementById('geHistHdr').innerHTML=`<span>${all.length} entrée(s) ce mois</span>`;
+  document.getElementById('geList').innerHTML=all.map(e=>{const isH=e.type==='H';
+    const det=[fdate(e.date),e.bon&&('Bon '+e.bon),e.fournisseur].filter(Boolean).map(esc).join(' · ');
+    return `<div class="mv" onclick="showGE('${e.id}')" style="cursor:pointer"><div class="ic ${isH?'GH':'GC'}">${isH?'⏱':'⛽'}</div><div class="b"><div class="t">${isH?'Heures de fonctionnement':'Ravitaillement carburant'}</div><div class="d">${det}</div></div><div class="q ${isH?'GH':'GC'}">${isH?fmt(e.heures)+' h':fmt(e.litres)+' L'}</div></div>`}).join('')||'<div class="empty">Aucune entrée ce mois</div>';
+}
+function resetGE(t){const F=document.getElementById('fG'+t);F.reset();F.id.value='';F.date.value=todayISO();
+  document.getElementById('subG'+t).textContent=t==='H'?'Enregistrer les heures':'Enregistrer le ravitaillement';document.getElementById('cancelG'+t).style.display='none'}
+document.getElementById('fGH').onsubmit=async e=>{e.preventDefault();const F=e.target;const h=parseFloat(F.heures.value);if(!(h>0))return toast('Heures invalides','err');
+  const id=F.id.value;const data={type:'H',date:F.date.value,heures:h,obs:F.obs.value.trim()};
+  if(id){Object.assign(S.ge.find(x=>x.id===id),data)}else{S.ge.push({id:uid(),ts:Date.now(),...data})}
+  await save();toast(id?'Modifié':'Heures enregistrées ✓','ok');resetGE('H');renderGE()};
+document.getElementById('fGC').onsubmit=async e=>{e.preventDefault();const F=e.target;const l=parseFloat(F.litres.value);if(!(l>0))return toast('Quantité invalide','err');
+  const id=F.id.value;const data={type:'C',date:F.date.value,litres:l,bon:F.bon.value.trim(),fournisseur:F.fournisseur.value.trim(),obs:F.obs.value.trim()};
+  if(id){Object.assign(S.ge.find(x=>x.id===id),data)}else{S.ge.push({id:uid(),ts:Date.now(),...data})}
+  await save();toast(id?'Modifié':'Ravitaillement enregistré ✓','ok');resetGE('C');renderGE()};
+async function showGE(id){const e=(S.ge||[]).find(x=>x.id===id);if(!e)return;const isH=e.type==='H';
+  const rows=[['Type',isH?'Heures de fonctionnement':'Ravitaillement'],['Date',fdate(e.date)],isH?['Heures',fmt(e.heures)+' h']:['Quantité',fmt(e.litres)+' L']];
+  if(!isH){rows.push(['N° bon',e.bon||'—'],['Fournisseur',e.fournisseur||'—'])}rows.push(['Observation',e.obs||'—']);
+  const r=await modal(`<h3>Détail</h3><div class="kv">${rows.map(([k,x])=>`<div><b>${k}</b>${esc(x)}</div>`).join('')}</div>`,[{t:'Supprimer',cls:'ghost'},{t:'Modifier',cls:'ghost'},{t:'Fermer',cls:''}]);
+  if(r===0){const c=await modal('<h3>Supprimer cette entrée ?</h3>',[{t:'Annuler'},{t:'Supprimer',cls:'out'}]);if(c===1){const c2=await modal('<h3>Confirmer la suppression</h3><p>Cette action est irréversible.</p>',[{t:'Annuler'},{t:'Confirmer',cls:'out'}]);if(c2===1){S.ge=S.ge.filter(x=>x.id!==id);await save();toast('Supprimé','del');renderGE()}}}
+  if(r===1){editGE(e)}}
+function editGE(e){const t=e.type;geTab(t);const F=document.getElementById('fG'+t);F.id.value=e.id;F.date.value=e.date;
+  if(t==='H'){F.heures.value=e.heures}else{F.litres.value=e.litres;F.bon.value=e.bon||'';F.fournisseur.value=e.fournisseur||''}
+  F.obs.value=e.obs||'';document.getElementById('subG'+t).textContent='Enregistrer la modification';document.getElementById('cancelG'+t).style.display='block';
+  F.querySelector('input[name="date"]').scrollIntoView({behavior:'smooth',block:'center'})}
+
 /* ========= Réglages ========= */
 function renderMats(){
   document.getElementById('matBody').innerHTML=S.mats.map(m=>`<tr><td><input value="${esc(m.nom)}" onchange="updMat('${m.id}','nom',this.value)"></td><td><input value="${esc(m.unite)}" onchange="updMat('${m.id}','unite',this.value)"></td><td><input type="number" step="any" min="0" inputmode="decimal" value="${m.seuil}" onchange="updMat('${m.id}','seuil',this.value)"></td><td><button class="del" onclick="delMat('${m.id}')">×</button></td></tr>`).join('');
-  navigator.storage?.estimate?.().then(e=>{document.getElementById('storeInfo').textContent=`${S.mv.length} mouvements enregistrés sur cet appareil · espace utilisé ${(e.usage/1048576).toFixed(1)} Mo. Données stockées uniquement dans ce navigateur, sans internet.`})}
+  navigator.storage?.estimate?.().then(e=>{document.getElementById('storeInfo').textContent=`${S.mv.length} mouvements + ${(S.ge||[]).length} entrées GE sur cet appareil · espace utilisé ${(e.usage/1048576).toFixed(1)} Mo. Données stockées uniquement dans ce navigateur, sans internet.`})}
 async function updMat(id,k,val){const m=matById(id);if(k==='seuil')val=Math.max(0,parseFloat(val)||0);else{val=val.trim();if(!val)return renderMats()}
   if(k==='nom'&&S.mats.some(x=>x.id!==id&&x.nom.toLowerCase()===val.toLowerCase())){toast('Ce nom existe déjà','err');return renderMats()}m[k]=val;await save();toast('Enregistré','ok')}
 async function addMat(){let n=1;while(S.mats.some(m=>m.nom==='Nouveau matériau '+n))n++;S.mats.push({id:uid(),nom:'Nouveau matériau '+n,unite:'T',seuil:0});await save();renderMats();const ins=document.querySelectorAll('#matBody tr:last-child input');ins[0].focus();ins[0].select()}
@@ -169,11 +210,13 @@ function exportCSV(){const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';const n
   for(const m of S.mats){let e=0,s=0;S.mv.forEach(v=>{if(v.mat===m.id)v.type==='E'?e+=v.qte:s+=v.qte});L.push([q(m.nom),q(m.unite),n(e),n(s),n(e-s),n(m.seuil),q(statut(e-s,m.seuil)[0])].join(';'))}
   L.push('','MOUVEMENTS',['Date','Type','Matériau','Quantité','Unité','N° bon','Fournisseur','Observation','Photo'].map(q).join(';'));
   for(const v of [...S.mv].sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts)){const m=matById(v.mat)||{nom:'?',unite:''};L.push([fdate(v.date),q(v.type==='E'?'Entrée':'Sortie'),q(m.nom),n(v.qte),q(m.unite),q(v.bon),q(v.fournisseur),q(v.obs),q(v.photo?'oui':'')].join(';'))}
+  if(S.ge?.length){L.push('','CARNET GROUPE ÉLECTROGÈNE',['Date','Type','Heures','Litres','N° bon','Fournisseur','Observation'].map(q).join(';'));
+  for(const e of [...S.ge].sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts)){L.push([fdate(e.date),q(e.type==='H'?'Heures':'Carburant'),e.type==='H'?n(e.heures):'',e.type==='C'?n(e.litres):'',q(e.bon||''),q(e.fournisseur||''),q(e.obs||'')].join(';'))}}
   download(`Stock_${todayISO()}.csv`,'﻿'+L.join('\r\n'),'text/csv;charset=utf-8');toast('Export téléchargé','ok')}
 async function backup(){const data={app:'stock-materiaux',version:1,date:new Date().toISOString(),state:S,photos:await phAll()};download(`Sauvegarde_Stock_${todayISO()}.json`,JSON.stringify(data),'application/json');toast('Sauvegarde téléchargée','ok')}
 document.getElementById('fileR').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await f.text());if(d.app!=='stock-materiaux'||!d.state?.mats)throw 0;
   const r=await modal(`<h3>Restaurer la sauvegarde ?</h3><p>Sauvegarde du ${new Date(d.date).toLocaleString('fr-FR')} : ${d.state.mv.length} mouvements. Les données actuelles seront remplacées.</p>`,[{t:'Annuler'},{t:'Restaurer',cls:'out'}]);if(r!==1)return;
-  if(db)await idb('photos','readwrite',s=>s.clear());else memPhotos={};for(const[k,v]of Object.entries(d.photos||{}))await phSet(k,v);S=d.state;await save();toast('Restauration terminée','ok');go('stock')}catch(x){modal('<h3>Fichier invalide</h3><p>Ce fichier n\'est pas une sauvegarde de cette application.</p>')}};
+  if(db)await idb('photos','readwrite',s=>s.clear());else memPhotos={};for(const[k,v]of Object.entries(d.photos||{}))await phSet(k,v);S=d.state;S.ge=S.ge||[];await save();toast('Restauration terminée','ok');go('stock')}catch(x){modal('<h3>Fichier invalide</h3><p>Ce fichier n\'est pas une sauvegarde de cette application.</p>')}};
 
 /* ========= Mot de passe ========= */
 async function hashPwd(pwd){
@@ -242,7 +285,7 @@ async function changePwd(){
   if(!db){document.getElementById('warnstore').style.display='block';document.getElementById('lockScreen').style.display='none'}
   try{navigator.storage?.persist?.()}catch(e){}
   if(db)await initLock();
-  const st=db?await kvGet('state'):null;S=st||seed();if(!st)await save();
-  document.getElementById('fE').date.value=todayISO();document.getElementById('fS').date.value=todayISO();
+  const st=db?await kvGet('state'):null;S=st||seed();S.ge=S.ge||[];if(!st)await save();
+  document.getElementById('fE').date.value=todayISO();document.getElementById('fS').date.value=todayISO();document.getElementById('fGH').date.value=todayISO();document.getElementById('fGC').date.value=todayISO();
   fillSelects();renderStock();
 })();
