@@ -19,8 +19,10 @@
       "main.js",
       "index.html",
       "app.js",
+      "xlsx-gen.js",
       "style.css",
       "manifest.webmanifest",
+      "sw.js",
       "icons/**/*"
     ],
     "win": {
