@@ -213,6 +213,34 @@ function exportCSV(){const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';const n
   if(S.ge?.length){L.push('','CARNET GROUPE ÉLECTROGÈNE',['Date','Type','Heures','Litres','N° bon','Fournisseur','Observation'].map(q).join(';'));
   for(const e of [...S.ge].sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts)){L.push([fdate(e.date),q(e.type==='H'?'Heures':'Carburant'),e.type==='H'?n(e.heures):'',e.type==='C'?n(e.litres):'',q(e.bon||''),q(e.fournisseur||''),q(e.obs||'')].join(';'))}}
   download(`Stock_${todayISO()}.csv`,'﻿'+L.join('\r\n'),'text/csv;charset=utf-8');toast('Export téléchargé','ok')}
+function exportXLSX(){const s=XLSX.S;const today=fdate(todayISO());
+  const r2=v=>Math.round(v*100)/100;
+  // Feuille Stock
+  const sR=[[{v:'RÉCAPITULATIF DU STOCK',s:s.TITLE}],[{v:'Exporté le '+today,s:0}],[]];
+  sR.push(['Matériau','Unité','Stock actuel','Seuil alerte','Entrées totales','Sorties totales','Statut'].map(h=>({v:h,s:s.HDR})));
+  for(const m of S.mats){let ei=0,so=0;S.mv.forEach(v=>{if(v.mat===m.id){v.type==='E'?ei+=v.qte:so+=v.qte}});
+    const st=ei-so;const[lab]=statut(st,m.seuil);const ss=lab==='OK'?s.OK:lab==='À commander'?s.WARN:s.BAD;
+    sR.push([{v:m.nom,s:s.CELL},{v:m.unite,s:s.CELL},{v:r2(st),s:s.NUM},{v:parseFloat(m.seuil)||0,s:s.NUM},{v:r2(ei),s:s.NUM},{v:r2(so),s:s.NUM},{v:lab,s:ss}])}
+  // Feuille Mouvements
+  const mR=[[{v:'JOURNAL DES MOUVEMENTS',s:s.TITLE}],[]];
+  mR.push(['Date','Type','N° bon','Matériau','Quantité','Unité','Fournisseur','Observation'].map(h=>({v:h,s:s.HDR})));
+  for(const v of[...S.mv].sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts)){
+    const isE=v.type==='E';const sc=isE?s.IN:s.OUT;const sn=isE?s.IN_N:s.OUT_N;const m=matById(v.mat)||{nom:'?',unite:''};
+    mR.push([{v:fdate(v.date),s:sc},{v:isE?'Entrée':'Sortie',s:sc},{v:v.bon||'',s:sc},{v:m.nom,s:sc},{v:r2(v.qte),s:sn},{v:m.unite,s:sc},{v:v.fournisseur||'',s:sc},{v:v.obs||'',s:sc}])}
+  // Feuille Groupe Électrogène
+  const ge=S.ge||[];
+  const tH=ge.filter(e=>e.type==='H').reduce((a,e)=>a+(parseFloat(e.heures)||0),0);
+  const tL=ge.filter(e=>e.type==='C').reduce((a,e)=>a+(parseFloat(e.litres)||0),0);
+  const gR=[[{v:'CARNET GROUPE ÉLECTROGÈNE',s:s.TITLE}],[{v:'Total : '+r2(tH)+' h de fonctionnement · '+r2(tL)+' L de carburant · '+ge.filter(e=>e.type==='C').length+' ravitaillement(s)',s:0}],[]];
+  gR.push(['Date','Type','Heures','Litres','N° bon','Fournisseur','Observation'].map(h=>({v:h,s:s.HDR})));
+  for(const e of[...ge].sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts)){const isH=e.type==='H';
+    gR.push([{v:fdate(e.date),s:s.GE},{v:isH?'Heures de fonctionnement':'Ravitaillement carburant',s:s.GE},isH?{v:parseFloat(e.heures)||0,s:s.GE_N}:{v:'',s:s.GE},!isH?{v:parseFloat(e.litres)||0,s:s.GE_N}:{v:'',s:s.GE},{v:e.bon||'',s:s.GE},{v:e.fournisseur||'',s:s.GE},{v:e.obs||'',s:s.GE}])}
+  const data=XLSX.book([
+    {name:'Stock',rows:sR,cols:[24,10,15,14,16,16,15],freeze:4,merges:['A1:G1']},
+    {name:'Mouvements',rows:mR,cols:[13,10,14,24,14,10,20,30],freeze:3,merges:['A1:H1']},
+    {name:'Groupe Électrogène',rows:gR,cols:[13,30,12,12,14,20,30],freeze:4,merges:['A1:G1']}
+  ]);
+  download(`Export_Stock_${todayISO()}.xlsx`,data,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast('Export XLSX téléchargé','ok')}
 async function backup(){const data={app:'stock-materiaux',version:1,date:new Date().toISOString(),state:S,photos:await phAll()};download(`Sauvegarde_Stock_${todayISO()}.json`,JSON.stringify(data),'application/json');toast('Sauvegarde téléchargée','ok')}
 document.getElementById('fileR').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await f.text());if(d.app!=='stock-materiaux'||!d.state?.mats)throw 0;
   const r=await modal(`<h3>Restaurer la sauvegarde ?</h3><p>Sauvegarde du ${new Date(d.date).toLocaleString('fr-FR')} : ${d.state.mv.length} mouvements. Les données actuelles seront remplacées.</p>`,[{t:'Annuler'},{t:'Restaurer',cls:'out'}]);if(r!==1)return;

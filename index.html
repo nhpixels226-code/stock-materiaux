@@ -158,8 +158,11 @@
   </div>
   <div class="card">
     <h2>Export & sauvegarde</h2>
-    <button class="btn small" onclick="exportCSV()">Exporter vers Excel (.csv)</button>
-    <p class="hint">Mouvements + état du stock, à ouvrir dans Excel.</p>
+    <button class="btn small" onclick="exportXLSX()">Exporter vers Excel (.xlsx)</button>
+    <p class="hint">Export structuré avec mise en forme : stock, mouvements et carnet GE dans 3 onglets.</p>
+    <div style="height:10px"></div>
+    <button class="btn ghost small" onclick="exportCSV()">Exporter en CSV (simple)</button>
+    <p class="hint">Données brutes sans mise en forme, compatible tous tableurs.</p>
     <div style="height:14px"></div>
     <button class="btn small" onclick="backup()">Sauvegarder tout (.json)</button>
     <button class="btn ghost small" onclick="document.getElementById('fileR').click()">Restaurer</button>
@@ -196,6 +199,7 @@
 <dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
 <div class="toast" id="toast"></div>
 
+<script src="xlsx-gen.js"></script>
 <script src="app.js"></script>
 <script>
 if('serviceWorker' in navigator){
