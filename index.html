@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F3864">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Suivi de stock de matériaux pour centrale — 100 % hors ligne">
+<title>Gestion de Stock</title>
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+</head>
+<body>
+<div id="lockScreen">
+  <div class="lock-box">
+    <img src="icons/icon-192.png" width="72" height="72" alt="">
+    <h1>Gestion de Stock</h1>
+    <div id="lockSetup" style="display:none">
+      <p>Créez un mot de passe pour protéger vos données</p>
+      <label>Mot de passe</label>
+      <input type="password" id="pwd1" placeholder="Minimum 4 caractères" autocomplete="new-password">
+      <label>Confirmer</label>
+      <input type="password" id="pwd2" placeholder="Confirmer" autocomplete="new-password" onkeydown="if(event.key==='Enter')setPwd()">
+      <div class="alert bad" id="pwdSetErr"></div>
+      <button class="btn" onclick="setPwd()">Valider</button>
+    </div>
+    <div id="lockLogin" style="display:none">
+      <label>Mot de passe</label>
+      <input type="password" id="pwdIn" placeholder="Mot de passe" autocomplete="current-password" onkeydown="if(event.key==='Enter')checkPwd()">
+      <div class="alert bad" id="pwdLogErr"></div>
+      <button class="btn" onclick="checkPwd()">Déverrouiller</button>
+    </div>
+  </div>
+</div>
+<header>
+  <div><h1>Gestion de Stock</h1><div class="sub" id="today"></div></div>
+  <button class="iconbtn" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.35)" onclick="go('reglages')" title="Réglages">⚙</button>
+</header>
+
+<main>
+<div class="warnstore" id="warnstore">Stockage local indisponible dans ce navigateur : les données seront perdues à la fermeture. Ouvrez le fichier dans Chrome, Edge ou Firefox.</div>
+
+<!-- STOCK -->
+<section class="view on" id="v-stock">
+  <div class="monthbar">
+    <button class="iconbtn" onclick="shiftMonth(-1)">‹</button>
+    <div class="m" id="monthLbl"></div>
+    <button class="iconbtn" onclick="shiftMonth(1)">›</button>
+  </div>
+  <div class="grid" id="stockGrid"></div>
+</section>
+
+<!-- ENTREE -->
+<section class="view" id="v-entree">
+  <div class="card">
+    <h2>Nouvelle entrée</h2>
+    <form id="fE" autocomplete="off">
+      <input type="hidden" name="id">
+      <div class="row2">
+        <div><label>Date</label><input type="date" name="date" required></div>
+        <div><label>N° bon / BL <span class="opt">(optionnel)</span></label><input name="bon" placeholder="ex. 0457"></div>
+      </div>
+      <label>Fournisseur <span class="opt">(optionnel)</span></label><input name="fournisseur" list="dlFourn" placeholder="ex. SPADA-MA">
+      <datalist id="dlFourn"></datalist>
+      <label>Matériau</label><select name="mat" required></select>
+      <label>Quantité</label><div class="qwrap"><input type="number" name="qte" step="any" min="0" inputmode="decimal" required placeholder="0"><span class="u"></span></div>
+      <label>Image reçu / bon <span class="opt">(optionnel)</span></label>
+      <div class="photo" id="phE" onclick="pickPhoto('E')">📷 Prendre ou choisir une photo</div>
+      <input type="file" id="fileE" accept="image/*" capture="environment" hidden>
+      <label>Observation <span class="opt">(optionnel)</span></label><input name="obs" placeholder="facultatif">
+      <button class="btn in" type="submit" id="subE">Enregistrer l'entrée</button>
+      <button class="btn ghost" type="button" id="cancelE" style="display:none" onclick="resetForm('E')">Annuler la modification</button>
+    </form>
+  </div>
+</section>
+
+<!-- SORTIE -->
+<section class="view" id="v-sortie">
+  <div class="card">
+    <h2>Nouvelle sortie</h2>
+    <form id="fS" autocomplete="off">
+      <input type="hidden" name="id">
+      <div class="row2">
+        <div><label>Date</label><input type="date" name="date" required></div>
+        <div><label>N° bon de sortie <span class="opt">(optionnel)</span></label><input name="bon" placeholder="facultatif"></div>
+      </div>
+      <label>Matériau</label><select name="mat" required></select>
+      <div class="alert info on" id="dispoS"></div>
+      <label>Quantité</label><div class="qwrap"><input type="number" name="qte" step="any" min="0" inputmode="decimal" required placeholder="0"><span class="u"></span></div>
+      <div class="alert bad" id="errS"></div>
+      <button class="btn out" type="submit" id="subS">Enregistrer la sortie</button>
+      <button class="btn ghost" type="button" id="cancelS" style="display:none" onclick="resetForm('S')">Annuler la modification</button>
+    </form>
+  </div>
+</section>
+
+<!-- HISTORIQUE -->
+<section class="view" id="v-histo">
+  <div class="filters">
+    <select id="hType"><option value="">Tout</option><option value="E">Entrées</option><option value="S">Sorties</option></select>
+    <select id="hMat"></select>
+    <select id="hMois"></select>
+  </div>
+  <div class="tot" id="hTot"></div>
+  <div class="card" id="hList" style="padding:4px 14px"></div>
+</section>
+
+<!-- REGLAGES -->
+<section class="view" id="v-reglages">
+  <div class="card">
+    <h2>Matériaux</h2>
+    <table><thead><tr><th>Nom</th><th style="width:70px">Unité</th><th style="width:90px">Seuil alerte</th><th style="width:34px"></th></tr></thead><tbody id="matBody"></tbody></table>
+    <button class="btn ghost small" style="margin-top:12px" onclick="addMat()">+ Ajouter un matériau</button>
+    <p class="hint">Le seuil déclenche le statut « À commander ». Un matériau déjà utilisé ne peut pas être supprimé.</p>
+  </div>
+  <div class="card">
+    <h2>Export & sauvegarde</h2>
+    <button class="btn small" onclick="exportCSV()">Exporter vers Excel (.csv)</button>
+    <p class="hint">Mouvements + état du stock, à ouvrir dans Excel.</p>
+    <div style="height:14px"></div>
+    <button class="btn small" onclick="backup()">Sauvegarder tout (.json)</button>
+    <button class="btn ghost small" onclick="document.getElementById('fileR').click()">Restaurer</button>
+    <input type="file" id="fileR" accept=".json,application/json" hidden>
+    <p class="hint">La sauvegarde contient aussi les photos des bons. Faites-en une régulièrement (clé USB, e-mail…) : c'est votre seule copie de secours.</p>
+  </div>
+  <div class="card">
+    <h2>Sécurité</h2>
+    <label>Mot de passe actuel</label>
+    <input type="password" id="cpOld" autocomplete="current-password">
+    <label>Nouveau mot de passe</label>
+    <input type="password" id="cpNew" placeholder="Minimum 4 caractères" autocomplete="new-password">
+    <label>Confirmer le nouveau</label>
+    <input type="password" id="cpNew2" placeholder="Confirmer" autocomplete="new-password">
+    <div class="alert bad" id="cpErr"></div>
+    <button class="btn small" onclick="changePwd()" style="margin-top:12px">Modifier le mot de passe</button>
+    <p class="hint">Le mot de passe protège l'accès à l'application sur cet appareil.</p>
+  </div>
+  <div class="card">
+    <p class="hint" id="storeInfo"></p>
+  </div>
+</section>
+</main>
+
+<nav>
+  <button data-v="stock" class="on" onclick="go('stock')"><svg viewBox="0 0 24 24"><path d="M3 9l9-6 9 6v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21V12h6v9"/></svg>Stock</button>
+  <button data-v="entree" onclick="go('entree')"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7"/></svg>Entrée</button>
+  <button data-v="sortie" onclick="go('sortie')"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>Sortie</button>
+  <button data-v="histo" onclick="go('histo')"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Historique</button>
+  <button data-v="reglages" onclick="go('reglages')"><svg viewBox="0 0 24 24"><path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6M9 8h6m2 8h6"/></svg>Réglages</button>
+</nav>
+
+<dialog id="dlg"><div class="dlg" id="dlgBody"></div></dialog>
+<div class="toast" id="toast"></div>
+
+<script src="app.js"></script>
+<script>
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').then(r=>{
+    console.log('SW enregistré, scope:',r.scope);
+  }).catch(e=>console.warn('SW erreur:',e));
+}
+</script>
+</body>
+</html>

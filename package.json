@@ -1,0 +1,38 @@
+{
+  "name": "gestion-de-stock",
+  "version": "1.0.0",
+  "description": "Suivi de stock de matériaux pour centrale — 100 % hors ligne",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable"
+  },
+  "author": "",
+  "license": "ISC",
+  "build": {
+    "appId": "com.gestionstock.app",
+    "productName": "Gestion de Stock",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "index.html",
+      "app.js",
+      "style.css",
+      "manifest.webmanifest",
+      "icons/**/*"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "icons/icon-512.png"
+    },
+    "portable": {
+      "artifactName": "GestionDeStock.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}
