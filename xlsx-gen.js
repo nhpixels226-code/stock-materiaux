@@ -1,4 +1,5 @@
 /* xlsx-gen.js — Générateur XLSX minimal, 100 % hors-ligne, zéro dépendance
+   Shared strings + styles OOXML compatible Excel 2007+
    Styles : HDR=1 CELL=2 NUM=3 IN=4 IN_N=5 OUT=6 OUT_N=7
             TITLE=8 BOLD_C=9 GE=10 GE_N=11 OK=12 WARN=13 BAD=14 */
 (function(){'use strict';
@@ -40,11 +41,40 @@ function mkzip(files){
 function X(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
 function colL(n){let s='';n++;while(n>0){n--;s=String.fromCharCode(65+n%26)+s;n=Math.floor(n/26)}return s}
 
-/* ── Feuille XML ──────────────────────────────── */
-function sheetXml(rows,o){
-  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
-  if(o.cols){x+='<cols>';o.cols.forEach((w,i)=>x+=`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`);x+='</cols>'}
+/* ── Shared Strings ──────────────────────────── */
+function collectStrings(sheets){
+  const map=new Map();const arr=[];let count=0;
+  for(const sheet of sheets){
+    for(const row of sheet.rows){
+      if(!row||!row.length)continue;
+      for(const cell of row){
+        if(cell==null)continue;
+        let v;
+        if(typeof cell==='object'&&cell!==null&&'v' in cell)v=cell.v;else v=cell;
+        if(v!=null&&v!==''&&typeof v!=='number'){
+          const sv=String(v);
+          if(!map.has(sv)){map.set(sv,arr.length);arr.push(sv)}
+          count++;
+        }
+      }
+    }
+  }
+  return{map,arr,count};
+}
+
+function ssXml(arr,count){
+  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  x+=`<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${count}" uniqueCount="${arr.length}">`;
+  for(const s of arr)x+=`<si><t>${X(s)}</t></si>`;
+  return x+'</sst>';
+}
+
+/* ── Feuille XML (ordre OOXML : sheetViews → cols → sheetData → mergeCells) */
+function sheetXml(rows,o,strMap){
+  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+    +'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">';
   if(o.freeze)x+=`<sheetViews><sheetView workbookViewId="0"><pane ySplit="${o.freeze}" topLeftCell="A${o.freeze+1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`;
+  if(o.cols){x+='<cols>';o.cols.forEach((w,i)=>x+=`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`);x+='</cols>'}
   x+='<sheetData>';
   for(let r=0;r<rows.length;r++){
     if(!rows[r]||!rows[r].length)continue;
@@ -55,8 +85,12 @@ function sheetXml(rows,o){
       if(typeof cell==='object'&&cell!==null&&'v' in cell){v=cell.v;s=cell.s||0}else{v=cell}
       const cr=colL(c)+(r+1);
       if(v==null||v===''){if(s>0)x+=`<c r="${cr}" s="${s}"/>`;continue}
-      if(typeof v==='number')x+=`<c r="${cr}" s="${s}"><v>${v}</v></c>`;
-      else x+=`<c r="${cr}" s="${s}" t="inlineStr"><is><t>${X(v)}</t></is></c>`;
+      if(typeof v==='number'){
+        x+=`<c r="${cr}" s="${s}"><v>${v}</v></c>`;
+      }else{
+        const idx=strMap.get(String(v));
+        x+=`<c r="${cr}" s="${s}" t="s"><v>${idx}</v></c>`;
+      }
     }
     x+='</row>';
   }
@@ -93,22 +127,24 @@ const STYLES='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 +'</borders>'
 +'<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
 +'<cellXfs count="15">'
-+'<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>'
-+'<xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
-+'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1"/>'
-+'<xf numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1"/>'
-+'<xf numFmtId="0" fontId="0" fillId="3" borderId="1" applyFill="1" applyBorder="1"/>'
-+'<xf numFmtId="164" fontId="0" fillId="3" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1"/>'
-+'<xf numFmtId="0" fontId="0" fillId="4" borderId="1" applyFill="1" applyBorder="1"/>'
-+'<xf numFmtId="164" fontId="0" fillId="4" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1"/>'
-+'<xf numFmtId="0" fontId="3" fillId="5" borderId="0" applyFont="1" applyFill="1"/>'
-+'<xf numFmtId="0" fontId="2" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
-+'<xf numFmtId="0" fontId="0" fillId="6" borderId="1" applyFill="1" applyBorder="1"/>'
-+'<xf numFmtId="164" fontId="0" fillId="6" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1"/>'
-+'<xf numFmtId="0" fontId="4" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
-+'<xf numFmtId="0" fontId="5" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
-+'<xf numFmtId="0" fontId="6" fillId="0" borderId="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
-+'</cellXfs></styleSheet>';
++'<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
++'<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>'
++'<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>'
++'<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1"/>'
++'<xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>'
++'<xf numFmtId="164" fontId="0" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>'
++'<xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>'
++'<xf numFmtId="164" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>'
++'<xf numFmtId="0" fontId="3" fillId="5" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
++'<xf numFmtId="0" fontId="2" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
++'<xf numFmtId="0" fontId="0" fillId="6" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>'
++'<xf numFmtId="164" fontId="0" fillId="6" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1"/>'
++'<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
++'<xf numFmtId="0" fontId="5" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
++'<xf numFmtId="0" fontId="6" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center"/></xf>'
++'</cellXfs>'
++'<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
++'</styleSheet>';
 
 /* ── Pièces fixes OOXML ───────────────────────── */
 function contentTypes(n){
@@ -116,7 +152,8 @@ function contentTypes(n){
     +'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     +'<Default Extension="xml" ContentType="application/xml"/>'
     +'<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-    +'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>';
+    +'<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+    +'<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>';
   for(let i=1;i<=n;i++)x+=`<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`;
   return x+'</Types>';
 }
@@ -132,22 +169,25 @@ function wbXml(names){
 function wbRels(n){
   let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
   for(let i=1;i<=n;i++)x+=`<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`;
-  return x+`<Relationship Id="rId${n+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  x+=`<Relationship Id="rId${n+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`;
+  return x+`<Relationship Id="rId${n+2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/></Relationships>`;
 }
 
 /* ── API publique ─────────────────────────────── */
 window.XLSX={
   S:{HDR:1,CELL:2,NUM:3,IN:4,IN_N:5,OUT:6,OUT_N:7,TITLE:8,BOLD_C:9,GE:10,GE_N:11,OK:12,WARN:13,BAD:14},
   book:function(sheets){
+    const ss=collectStrings(sheets);
     const names=sheets.map(s=>s.name),n=sheets.length;
     const files=[
       {name:'[Content_Types].xml',data:u8(contentTypes(n))},
       {name:'_rels/.rels',data:u8(ROOT_RELS)},
       {name:'xl/workbook.xml',data:u8(wbXml(names))},
       {name:'xl/_rels/workbook.xml.rels',data:u8(wbRels(n))},
-      {name:'xl/styles.xml',data:u8(STYLES)}
+      {name:'xl/styles.xml',data:u8(STYLES)},
+      {name:'xl/sharedStrings.xml',data:u8(ssXml(ss.arr,ss.count))}
     ];
-    sheets.forEach((s,i)=>files.push({name:`xl/worksheets/sheet${i+1}.xml`,data:u8(sheetXml(s.rows,s))}));
+    sheets.forEach((s,i)=>files.push({name:`xl/worksheets/sheet${i+1}.xml`,data:u8(sheetXml(s.rows,s,ss.map))}));
     return mkzip(files);
   }
 };
