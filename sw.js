@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gestion-stock-v7';
+const CACHE_NAME = 'gestion-stock-v8';
 const ASSETS = [
   './',
   './index.html',

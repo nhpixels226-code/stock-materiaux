@@ -61,6 +61,12 @@ function seed(){
 async function save(){await kvSet('state',S)}
 const matById=id=>S.mats.find(m=>m.id===id);
 const fmt=n=>(Math.round(n*100)/100).toLocaleString('fr-FR',{maximumFractionDigits:2});
+const SABLE_DENSITE=1.6;
+function isSable(m){return m&&m.unite==='m³'&&/sable/i.test(m.nom)}
+function convActive(matId){return S.conv&&S.conv[matId]==='T'}
+function convQte(matId,q){return convActive(matId)?q*SABLE_DENSITE:q}
+function convUnite(matId){const m=matById(matId);return convActive(matId)?'T':m?m.unite:''}
+function toggleConv(matId){S.conv=S.conv||{};if(S.conv[matId]==='T')delete S.conv[matId];else S.conv[matId]='T';save();renderStock()}
 const fdate=d=>{const[y,m,j]=d.split('-');return `${j}/${m}/${y}`};
 const todayISO=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 function stockOf(mat,{exclude=null,until=null}={}){let s=0;for(const v of S.mv){if(v.mat!==mat||v.id===exclude)continue;if(until&&v.date>until)continue;s+=v.type==='E'?v.qte:-v.qte}return s}
@@ -83,9 +89,11 @@ function renderStock(){
   const mats=[...S.mats];mats.sort((a,b)=>{const sa=stockOf(a.id),sb=stockOf(b.id);return(sa<=0?0:sa<=a.seuil?1:2)-(sb<=0?0:sb<=b.seuil?1:2)});
   g.innerHTML=mats.map(m=>{const st=stockOf(m.id);const[lab,cls]=statut(st,m.seuil);let e=0,s=0;
     for(const v of S.mv)if(v.mat===m.id&&v.date.startsWith(curMonth)){v.type==='E'?e+=v.qte:s+=v.qte}
+    const u=convUnite(m.id),cst=convQte(m.id,st),ce=convQte(m.id,e),cs=convQte(m.id,s);
+    const togBtn=isSable(m)?`<button class="conv-btn" onclick="event.stopPropagation();toggleConv('${m.id}')" title="Basculer m³ / T">${convActive(m.id)?'m³':'T'}</button>`:'';
     return `<div class="card mat ${cls}" onclick="filterHisto('${m.id}')" style="cursor:pointer"><div class="mat-row">
-      <div class="mat-body"><div class="nom">${matIcon(m.nom)}${esc(m.nom)}</div><div class="qte">${fmt(st)}<small>${esc(m.unite)}</small></div>
-      <div class="meta"><span style="color:var(--in)">▼ ${fmt(e)} entrés</span><span style="color:var(--out)">▲ ${fmt(s)} sortis</span></div>
+      <div class="mat-body"><div class="nom">${matIcon(m.nom)}${esc(m.nom)}${togBtn}</div><div class="qte">${fmt(cst)}<small>${esc(u)}</small></div>
+      <div class="meta"><span style="color:var(--in)">▼ ${fmt(ce)} entrés</span><span style="color:var(--out)">▲ ${fmt(cs)} sortis</span></div>
       <div class="meta"><span>ce mois</span></div></div>
       <div class="gauge-wrap"><span class="badge ${cls}">${lab}</span>${gauge(st,m.seuil)}</div></div></div>`}).join('')||'<div class="empty">Aucun matériau. Ajoutez-en dans ⚙ Réglages.</div>';
 }
@@ -96,7 +104,7 @@ function fillSelects(){
   for(const f of ['fE','fS']){const sel=document.getElementById(f).mat;const v=sel.value;sel.innerHTML=opts;if(v&&matById(v))sel.value=v;updUnit(f)}
   document.getElementById('dlFourn').innerHTML=[...new Set(S.mv.map(v=>v.fournisseur).filter(Boolean))].map(f=>`<option value="${esc(f)}">`).join('');
 }
-function updUnit(f){const F=document.getElementById(f);const m=matById(F.mat.value);F.querySelector('.u').textContent=m?m.unite:''}
+function updUnit(f){const F=document.getElementById(f);const m=matById(F.mat.value);F.querySelector('.u').textContent=m?convUnite(m.id):''}
 const photoTmp={E:null};
 function pickPhoto(){document.getElementById('fileE').click()}
 document.getElementById('fileE').onchange=async e=>{const f=e.target.files[0];if(!f)return;photoTmp.E=await compress(f);showPhoto();e.target.value=''};
@@ -115,9 +123,9 @@ document.getElementById('fE').onsubmit=async e=>{e.preventDefault();const F=e.ta
   await save();toast(id?'Entrée modifiée':'Entrée enregistrée ✓','ok');resetForm('E');if(id)go('histo')};
 
 function updDispo(){const F=document.getElementById('fS');const m=matById(F.mat.value);updUnit('fS');if(!m){document.getElementById('dispoS').textContent='';return}
-  const st=stockOf(m.id,{exclude:F.id.value||null});document.getElementById('dispoS').innerHTML=`Disponible : <b>${fmt(st)} ${esc(m.unite)}</b>`;chkS()}
+  const st=stockOf(m.id,{exclude:F.id.value||null});const u=convUnite(m.id);document.getElementById('dispoS').innerHTML=`Disponible : <b>${fmt(convQte(m.id,st))} ${esc(u)}</b>`;chkS()}
 function chkS(){const F=document.getElementById('fS');const m=matById(F.mat.value);const q=parseFloat(F.qte.value)||0;const er=document.getElementById('errS');if(!m)return false;
-  const st=stockOf(m.id,{exclude:F.id.value||null});if(q>st+1e-9){er.textContent=`Stock insuffisant : il reste ${fmt(st)} ${m.unite}. Vérifiez la quantité ou saisissez d'abord la livraison.`;er.classList.add('on');return false}er.classList.remove('on');return true}
+  const st=stockOf(m.id,{exclude:F.id.value||null});if(q>st+1e-9){er.textContent=`Stock insuffisant : il reste ${fmt(convQte(m.id,st))} ${convUnite(m.id)}. Vérifiez la quantité ou saisissez d'abord la livraison.`;er.classList.add('on');return false}er.classList.remove('on');return true}
 document.getElementById('fS').mat.onchange=updDispo;document.getElementById('fS').qte.oninput=chkS;document.getElementById('fE').mat.onchange=()=>updUnit('fE');
 document.getElementById('fS').onsubmit=async e=>{e.preventDefault();const F=e.target;const q=parseFloat(F.qte.value);if(!(q>0))return toast('Quantité invalide','err');
   if(!chkS()){const r=await modal('<h3>Stock insuffisant</h3><p>Cette sortie rendrait le stock négatif. Enregistrer quand même ?</p>',[{t:'Annuler'},{t:'Enregistrer',cls:'out'}]);if(r!==1)return}
@@ -134,15 +142,15 @@ function renderHisto(keep){
   hmo.innerHTML='<option value="">Tous les mois</option>'+mois.map(m=>`<option value="${m}">${new Date(m+'-15').toLocaleDateString('fr-FR',{month:'short',year:'numeric'})}</option>`).join('');hmo.value=mois.includes(vmo)?vmo:'';
   const t=document.getElementById('hType').value;
   const L=S.mv.filter(v=>(!t||v.type===t)&&(!hm.value||v.mat===hm.value)&&(!hmo.value||v.date.startsWith(hmo.value))).sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
-  let tot='';if(hm.value){const m=matById(hm.value);let e=0,s=0;L.forEach(v=>v.type==='E'?e+=v.qte:s+=v.qte);tot=`<span>${L.length} mouvement(s)</span><span style="color:var(--in)">+${fmt(e)}</span><span style="color:var(--out)">−${fmt(s)} ${esc(m.unite)}</span>`}else tot=`<span>${L.length} mouvement(s)</span>`;
+  let tot='';if(hm.value){const m=matById(hm.value);let e=0,s=0;L.forEach(v=>v.type==='E'?e+=v.qte:s+=v.qte);const u=convUnite(hm.value);tot=`<span>${L.length} mouvement(s)</span><span style="color:var(--in)">+${fmt(convQte(hm.value,e))}</span><span style="color:var(--out)">−${fmt(convQte(hm.value,s))} ${esc(u)}</span>`}else tot=`<span>${L.length} mouvement(s)</span>`;
   document.getElementById('hTot').innerHTML=tot;
-  document.getElementById('hList').innerHTML=L.map(v=>{const m=matById(v.mat)||{nom:'?',unite:''};const det=[fdate(v.date),v.fournisseur,v.bon&&('Bon '+v.bon)].filter(Boolean).map(esc).join(' · ');
-    return `<div class="mv" onclick="showMv('${v.id}')" style="cursor:pointer"><div class="ic ${v.type}">${v.type==='E'?'↓':'↑'}</div><div class="b"><div class="t">${esc(m.nom)} ${v.photo?'<span class="cam">📎</span>':''}</div><div class="d">${det}</div></div><div class="q ${v.type}">${v.type==='E'?'+':'−'}${fmt(v.qte)} ${esc(m.unite)}</div></div>`}).join('')||'<div class="empty">Aucun mouvement</div>';
+  document.getElementById('hList').innerHTML=L.map(v=>{const m=matById(v.mat)||{nom:'?',unite:''};const det=[fdate(v.date),v.fournisseur,v.bon&&('Bon '+v.bon)].filter(Boolean).map(esc).join(' · ');const u=convUnite(v.mat);
+    return `<div class="mv" onclick="showMv('${v.id}')" style="cursor:pointer"><div class="ic ${v.type}">${v.type==='E'?'↓':'↑'}</div><div class="b"><div class="t">${esc(m.nom)} ${v.photo?'<span class="cam">📎</span>':''}</div><div class="d">${det}</div></div><div class="q ${v.type}">${v.type==='E'?'+':'−'}${fmt(convQte(v.mat,v.qte))} ${esc(u)}</div></div>`}).join('')||'<div class="empty">Aucun mouvement</div>';
 }
 ['hType','hMat','hMois'].forEach(i=>document.getElementById(i).onchange=()=>renderHisto(true));
-async function showMv(id){const v=S.mv.find(x=>x.id===id);const m=matById(v.mat)||{nom:'?',unite:''};const ph=v.photo?await phGet(v.photo):null;
-  const rows=[['Type',v.type==='E'?'Entrée':'Sortie'],['Date',fdate(v.date)],['Matériau',m.nom],['Quantité',fmt(v.qte)+' '+m.unite],[v.type==='E'?'N° bon / BL':'N° bon sortie',v.bon||'—']];
-  if(v.type==='E'){rows.push(['Fournisseur',v.fournisseur||'—'],['Observation',v.obs||'—'])}else{rows.push(['Stock après',fmt(stockAfter(v))+' '+m.unite])}
+async function showMv(id){const v=S.mv.find(x=>x.id===id);const m=matById(v.mat)||{nom:'?',unite:''};const ph=v.photo?await phGet(v.photo):null;const u=convUnite(v.mat);
+  const rows=[['Type',v.type==='E'?'Entrée':'Sortie'],['Date',fdate(v.date)],['Matériau',m.nom],['Quantité',fmt(convQte(v.mat,v.qte))+' '+u],[v.type==='E'?'N° bon / BL':'N° bon sortie',v.bon||'—']];
+  if(v.type==='E'){rows.push(['Fournisseur',v.fournisseur||'—'],['Observation',v.obs||'—'])}else{rows.push(['Stock après',fmt(convQte(v.mat,stockAfter(v)))+' '+u])}
   const r=await modal(`<h3>Détail du mouvement</h3><div class="kv">${rows.map(([k,x])=>`<div><b>${k}</b>${esc(x)}</div>`).join('')}</div>${ph?`<img src="${ph}">`:''}`,[{t:'Supprimer',cls:'ghost'},{t:'Modifier',cls:'ghost'},{t:'Fermer',cls:''}]);
   if(r===0){const c=await modal('<h3>Supprimer ce mouvement ?</h3><p>Cette action modifie le stock.</p>',[{t:'Annuler'},{t:'Supprimer',cls:'out'}]);if(c===1){const c2=await modal('<h3>Confirmer la suppression</h3><p>Cette action est irréversible.</p>',[{t:'Annuler'},{t:'Confirmer',cls:'out'}]);if(c2===1){if(v.photo)await phDel(v.photo);S.mv=S.mv.filter(x=>x.id!==id);await save();toast('Supprimé','del');renderHisto(true)}}}
   if(r===1)editMv(v,ph)}
@@ -313,7 +321,7 @@ async function changePwd(){
   if(!db){document.getElementById('warnstore').style.display='block';document.getElementById('lockScreen').style.display='none'}
   try{navigator.storage?.persist?.()}catch(e){}
   if(db)await initLock();
-  const st=db?await kvGet('state'):null;S=st||seed();S.ge=S.ge||[];if(!st)await save();
+  const st=db?await kvGet('state'):null;S=st||seed();S.ge=S.ge||[];S.conv=S.conv||{};if(!st)await save();
   document.getElementById('fE').date.value=todayISO();document.getElementById('fS').date.value=todayISO();document.getElementById('fGH').date.value=todayISO();document.getElementById('fGC').date.value=todayISO();
   fillSelects();renderStock();
 })();
