@@ -90,9 +90,9 @@ function renderStock(){
   g.innerHTML=mats.map(m=>{const st=stockOf(m.id);const[lab,cls]=statut(st,m.seuil);let e=0,s=0;
     for(const v of S.mv)if(v.mat===m.id&&v.date.startsWith(curMonth)){v.type==='E'?e+=v.qte:s+=v.qte}
     const u=convUnite(m.id),cst=convQte(m.id,st),ce=convQte(m.id,e),cs=convQte(m.id,s);
-    const togBtn=isSable(m)?`<button class="conv-btn" onclick="event.stopPropagation();toggleConv('${m.id}')" title="Basculer m³ / T">${convActive(m.id)?'m³':'T'}</button>`:'';
+    const uEl=isSable(m)?`<small class="conv-u" onclick="event.stopPropagation();toggleConv('${m.id}')" title="Cliquer pour convertir">${esc(u)}</small>`:`<small>${esc(u)}</small>`;
     return `<div class="card mat ${cls}" onclick="filterHisto('${m.id}')" style="cursor:pointer"><div class="mat-row">
-      <div class="mat-body"><div class="nom">${matIcon(m.nom)}${esc(m.nom)}${togBtn}</div><div class="qte">${fmt(cst)}<small>${esc(u)}</small></div>
+      <div class="mat-body"><div class="nom">${matIcon(m.nom)}${esc(m.nom)}</div><div class="qte">${fmt(cst)}${uEl}</div>
       <div class="meta"><span style="color:var(--in)">▼ ${fmt(ce)} entrés</span><span style="color:var(--out)">▲ ${fmt(cs)} sortis</span></div>
       <div class="meta"><span>ce mois</span></div></div>
       <div class="gauge-wrap"><span class="badge ${cls}">${lab}</span>${gauge(st,m.seuil)}</div></div></div>`}).join('')||'<div class="empty">Aucun matériau. Ajoutez-en dans ⚙ Réglages.</div>';

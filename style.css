@@ -21,9 +21,9 @@ h1,h2,h3,.mat .nom{font-family:'Trebuchet MS',sans-serif}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
 .mat{position:relative;border-left:5px solid var(--ok)}
 .mat.warn{border-left-color:#eab308}.mat.bad{border-left-color:var(--bad)}
-.mat .nom{font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.conv-btn{font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;border:1px solid var(--navy);background:var(--bg);color:var(--navy);cursor:pointer;margin-left:auto;line-height:1.4;white-space:nowrap}
-.conv-btn:active{background:var(--navy);color:#fff}
+.mat .nom{font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px}
+.conv-u{cursor:pointer;color:var(--navy);border-bottom:1px dashed var(--navy);padding-bottom:1px;transition:color .15s}
+.conv-u:active{color:var(--out)}
 .mic{height:36px;width:auto;flex:none}
 svg.mic{fill:var(--navy);width:36px}
 .mat .qte{font-size:28px;font-weight:800;margin:6px 0 2px;font-variant-numeric:tabular-nums}
