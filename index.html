@@ -111,6 +111,7 @@
 
 <!-- GROUPE ELECTROGENE -->
 <section class="view" id="v-ge">
+  <div class="ge-group-bar" id="geGroupBar"></div>
   <div class="monthbar">
     <button class="iconbtn" onclick="geShiftMonth(-1)">‹</button>
     <div class="m" id="geMonthLbl"></div>
@@ -118,31 +119,15 @@
   </div>
   <div class="ge-stats" id="geStats"></div>
   <div class="card">
-    <div class="ge-tabs">
-      <button class="ge-tab on" data-ge="H" onclick="geTab('H')">⏱ Heures</button>
-      <button class="ge-tab" data-ge="C" onclick="geTab('C')">⛽ Carburant</button>
-    </div>
-    <form id="fGH" autocomplete="off">
+    <form id="fGE" autocomplete="off">
       <input type="hidden" name="id">
       <label>Date</label><input type="date" name="date" required>
-      <label>Heures de fonctionnement</label>
-      <div class="qwrap"><input type="number" name="heures" step="any" min="0" inputmode="decimal" required placeholder="0"><span class="u">h</span></div>
-      <label>Observation <span class="opt">(optionnel)</span></label><input name="obs" placeholder="facultatif">
-      <button class="btn ge-h" type="submit" id="subGH">Enregistrer les heures</button>
-      <button class="btn ghost" type="button" id="cancelGH" style="display:none" onclick="resetGE('H')">Annuler la modification</button>
-    </form>
-    <form id="fGC" autocomplete="off" style="display:none">
-      <input type="hidden" name="id">
-      <label>Date</label><input type="date" name="date" required>
-      <label>Quantité</label>
-      <div class="qwrap"><input type="number" name="litres" step="any" min="0" inputmode="decimal" required placeholder="0"><span class="u">L</span></div>
       <div class="row2">
-        <div><label>N° bon <span class="opt">(optionnel)</span></label><input name="bon" placeholder="facultatif"></div>
-        <div><label>Fournisseur <span class="opt">(optionnel)</span></label><input name="fournisseur" placeholder="facultatif"></div>
+        <div><label>Heures de fonctionnement</label><div class="qwrap"><input type="number" name="heures" step="any" min="0" inputmode="decimal" placeholder="0"><span class="u">h</span></div></div>
+        <div><label>Carburant</label><div class="qwrap"><input type="number" name="litres" step="any" min="0" inputmode="decimal" placeholder="0"><span class="u">L</span></div></div>
       </div>
-      <label>Observation <span class="opt">(optionnel)</span></label><input name="obs" placeholder="facultatif">
-      <button class="btn ge-c" type="submit" id="subGC">Enregistrer le ravitaillement</button>
-      <button class="btn ghost" type="button" id="cancelGC" style="display:none" onclick="resetGE('C')">Annuler la modification</button>
+      <button class="btn ge-h" type="submit" id="subGE">Enregistrer</button>
+      <button class="btn ghost" type="button" id="cancelGE" style="display:none" onclick="resetGE()">Annuler la modification</button>
     </form>
   </div>
   <div class="ge-hist-hdr" id="geHistHdr"></div>

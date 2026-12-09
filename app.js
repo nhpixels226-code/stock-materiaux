@@ -68,6 +68,7 @@ function convQte(matId,q){return convActive(matId)?q*SABLE_DENSITE:q}
 function convUnite(matId){const m=matById(matId);return convActive(matId)?'T':m?m.unite:''}
 function toggleConv(matId){S.conv=S.conv||{};if(S.conv[matId]==='T')delete S.conv[matId];else S.conv[matId]='T';save();renderStock()}
 const fdate=d=>{const[y,m,j]=d.split('-');return `${j}/${m}/${y}`};
+const fdatetime=ts=>{if(!ts||ts<1e12)return '—';const d=new Date(ts);return d.toLocaleDateString('fr-FR')+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})};
 const todayISO=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
 function stockOf(mat,{exclude=null,until=null}={}){let s=0;for(const v of S.mv){if(v.mat!==mat||v.id===exclude)continue;if(until&&v.date>until)continue;s+=v.type==='E'?v.qte:-v.qte}return s}
 function statut(st,seuil){if(st<0)return['ERREUR','bad'];if(st===0)return['Rupture','bad'];if(st<=seuil)return['À commander','warn'];return['OK','']}
@@ -196,6 +197,7 @@ function exportHistoPDF(){
 async function showMv(id){const v=S.mv.find(x=>x.id===id);const m=matById(v.mat)||{nom:'?',unite:''};const ph=v.photo?await phGet(v.photo):null;const u=convUnite(v.mat);
   const rows=[['Type',v.type==='E'?'Entrée':'Sortie'],['Date',fdate(v.date)],['Matériau',m.nom],['Quantité',fmt(convQte(v.mat,v.qte))+' '+u],[v.type==='E'?'N° bon / BL':'N° bon sortie',v.bon||'—']];
   if(v.type==='E'){rows.push(['Fournisseur',v.fournisseur||'—'],['Observation',v.obs||'—'])}else{rows.push(['Stock après',fmt(convQte(v.mat,stockAfter(v)))+' '+u])}
+  rows.push(['Saisi le',fdatetime(v.ts)]);
   const r=await modal(`<h3>Détail du mouvement</h3><div class="kv">${rows.map(([k,x])=>`<div><b>${k}</b>${esc(x)}</div>`).join('')}</div>${ph?`<img src="${ph}">`:''}`,[{t:'Supprimer',cls:'ghost'},{t:'Modifier',cls:'ghost'},{t:'Fermer',cls:''}]);
   if(r===0){const c=await modal('<h3>Supprimer ce mouvement ?</h3><p>Cette action modifie le stock.</p>',[{t:'Annuler'},{t:'Supprimer',cls:'out'}]);if(c===1){const c2=await modal('<h3>Confirmer la suppression</h3><p>Cette action est irréversible.</p>',[{t:'Annuler'},{t:'Confirmer',cls:'out'}]);if(c2===1){if(v.photo)await phDel(v.photo);S.mv=S.mv.filter(x=>x.id!==id);await save();toast('Supprimé','del');renderHisto(true)}}}
   if(r===1)editMv(v,ph)}
@@ -207,45 +209,100 @@ function editMv(v,ph){const t=v.type;go(t==='E'?'entree':'sortie');const F=docum
   document.getElementById('sub'+t).textContent='Enregistrer la modification';document.getElementById('cancel'+t).style.display='block'}
 
 /* ========= Groupe Électrogène ========= */
-let geMonth=todayISO().slice(0,7);
+let geMonth=todayISO().slice(0,7);let curGE=null;
+function initGEGroups(){
+  if(!S.geGroups||!S.geGroups.length)S.geGroups=[{id:uid(),nom:'Groupe 1',ref:''},{id:uid(),nom:'Groupe 2',ref:''}];
+  if(!curGE)curGE=S.geGroups[0].id;
+  for(const e of S.ge){if(!e.group)e.group=S.geGroups[0].id}
+}
+function curGEGroup(){return S.geGroups.find(g=>g.id===curGE)||S.geGroups[0]}
+function geEntries(){return(S.ge||[]).filter(e=>e.group===curGE)}
+function renderGEGroups(){
+  document.getElementById('geGroupBar').innerHTML=S.geGroups.map(g=>{
+    const cls=g.id===curGE?'ge-grp on':'ge-grp';const ref=g.ref?`<span class="ge-grp-ref">${esc(g.ref)}</span>`:'';
+    return `<button class="${cls}" onclick="selectGE('${g.id}')" ondblclick="editGEGroup('${g.id}')">${esc(g.nom)}${ref}</button>`
+  }).join('')+`<button class="ge-grp-add" onclick="addGEGroup()" title="Ajouter un groupe">+</button>`;
+}
+function selectGE(id){curGE=id;resetGE();renderGEGroups();renderGE()}
+async function addGEGroup(){
+  const r=await modal('<h3>Nouveau groupe</h3><label>Nom</label><input id="mdNewGEName" placeholder="ex: GE 3"><label>Référence <span class="opt">(optionnel)</span></label><input id="mdNewGERef" placeholder="ex: CAT C15">',[{t:'Ajouter'},{t:'Annuler',cls:'ghost'}]);
+  if(r!==0)return;const nom=document.getElementById('mdNewGEName').value.trim()||('Groupe '+(S.geGroups.length+1));const ref=document.getElementById('mdNewGERef').value.trim();
+  const g={id:uid(),nom,ref};S.geGroups.push(g);curGE=g.id;await save();renderGEGroups();renderGE();toast('Groupe ajouté','ok');
+}
 function geShiftMonth(d){let[y,m]=geMonth.split('-').map(Number);m+=d;if(m<1){m=12;y--}if(m>12){m=1;y++}geMonth=`${y}-${String(m).padStart(2,'0')}`;renderGE()}
-function geTab(t){document.querySelectorAll('.ge-tab').forEach(b=>b.classList.toggle('on',b.dataset.ge===t));document.getElementById('fGH').style.display=t==='H'?'':'none';document.getElementById('fGC').style.display=t==='C'?'':'none'}
 function renderGE(){
   document.getElementById('geMonthLbl').textContent=new Date(geMonth+'-15').toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
-  const ge=S.ge||[];const entries=ge.filter(e=>e.date.startsWith(geMonth));
-  const totalH=entries.filter(e=>e.type==='H').reduce((s,e)=>s+e.heures,0);
-  const totalC=entries.filter(e=>e.type==='C').reduce((s,e)=>s+e.litres,0);
+  const entries=geEntries().filter(e=>e.date.startsWith(geMonth));
+  const totalH=entries.reduce((s,e)=>s+(e.heures||0),0);
+  const totalC=entries.reduce((s,e)=>s+(e.litres||0),0);
   const conso=totalH>0?(totalC/totalH):0;
   document.getElementById('geStats').innerHTML=
     `<div class="ge-stat-card"><div class="ge-stat-val">${fmt(totalH)} <small>h</small></div><div class="ge-stat-lbl">Heures ce mois</div></div>`+
     `<div class="ge-stat-card"><div class="ge-stat-val">${fmt(totalC)} <small>L</small></div><div class="ge-stat-lbl">Carburant ce mois</div></div>`+
     `<div class="ge-stat-card"><div class="ge-stat-val">${totalH>0?fmt(conso):'—'} <small>${totalH>0?'L/h':''}</small></div><div class="ge-stat-lbl">Consommation</div></div>`;
   const all=entries.sort((a,b)=>b.date.localeCompare(a.date)||b.ts-a.ts);
-  document.getElementById('geHistHdr').innerHTML=`<span>${all.length} entrée(s) ce mois</span>`;
-  document.getElementById('geList').innerHTML=all.map(e=>{const isH=e.type==='H';
-    const det=[fdate(e.date),e.bon&&('Bon '+e.bon),e.fournisseur].filter(Boolean).map(esc).join(' · ');
-    return `<div class="mv" onclick="showGE('${e.id}')" style="cursor:pointer"><div class="ic ${isH?'GH':'GC'}">${isH?'⏱':'⛽'}</div><div class="b"><div class="t">${isH?'Heures de fonctionnement':'Ravitaillement carburant'}</div><div class="d">${det}</div></div><div class="q ${isH?'GH':'GC'}">${isH?fmt(e.heures)+' h':fmt(e.litres)+' L'}</div></div>`}).join('')||'<div class="empty">Aucune entrée ce mois</div>';
+  document.getElementById('geHistHdr').innerHTML=`<span>${all.length} entrée(s) ce mois</span>`+
+    `<button class="btn-export" onclick="exportGEMenu()" title="Exporter"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  document.getElementById('geList').innerHTML=all.map(e=>{
+    const vals=[];
+    if(e.heures)vals.push(fmt(e.heures)+' h');
+    if(e.litres)vals.push(fmt(e.litres)+' L');
+    return `<div class="mv" onclick="showGE('${e.id}')" style="cursor:pointer"><div class="ic GH">⚡</div><div class="b"><div class="t">${fdate(e.date)}</div><div class="d">${vals.join(' · ')}</div></div><div class="q GH">${vals.join(' + ')}</div></div>`}).join('')||'<div class="empty">Aucune entrée ce mois</div>';
 }
-function resetGE(t){const F=document.getElementById('fG'+t);F.reset();F.id.value='';F.date.value=todayISO();
-  document.getElementById('subG'+t).textContent=t==='H'?'Enregistrer les heures':'Enregistrer le ravitaillement';document.getElementById('cancelG'+t).style.display='none'}
-document.getElementById('fGH').onsubmit=async e=>{e.preventDefault();const F=e.target;const h=parseFloat(F.heures.value);if(!(h>0))return toast('Heures invalides','err');
-  const id=F.id.value;const data={type:'H',date:F.date.value,heures:h,obs:F.obs.value.trim()};
+function resetGE(){const F=document.getElementById('fGE');F.reset();F.id.value='';F.date.value=todayISO();
+  document.getElementById('subGE').textContent='Enregistrer';document.getElementById('cancelGE').style.display='none'}
+document.getElementById('fGE').onsubmit=async e=>{e.preventDefault();const F=e.target;
+  const h=parseFloat(F.heures.value)||0;const l=parseFloat(F.litres.value)||0;
+  if(h<=0&&l<=0)return toast('Renseignez au moins les heures ou le carburant','err');
+  const id=F.id.value;const data={date:F.date.value,heures:h,litres:l,group:curGE};
   if(id){Object.assign(S.ge.find(x=>x.id===id),data)}else{S.ge.push({id:uid(),ts:Date.now(),...data})}
-  await save();toast(id?'Modifié':'Heures enregistrées ✓','ok');resetGE('H');renderGE()};
-document.getElementById('fGC').onsubmit=async e=>{e.preventDefault();const F=e.target;const l=parseFloat(F.litres.value);if(!(l>0))return toast('Quantité invalide','err');
-  const id=F.id.value;const data={type:'C',date:F.date.value,litres:l,bon:F.bon.value.trim(),fournisseur:F.fournisseur.value.trim(),obs:F.obs.value.trim()};
-  if(id){Object.assign(S.ge.find(x=>x.id===id),data)}else{S.ge.push({id:uid(),ts:Date.now(),...data})}
-  await save();toast(id?'Modifié':'Ravitaillement enregistré ✓','ok');resetGE('C');renderGE()};
-async function showGE(id){const e=(S.ge||[]).find(x=>x.id===id);if(!e)return;const isH=e.type==='H';
-  const rows=[['Type',isH?'Heures de fonctionnement':'Ravitaillement'],['Date',fdate(e.date)],isH?['Heures',fmt(e.heures)+' h']:['Quantité',fmt(e.litres)+' L']];
-  if(!isH){rows.push(['N° bon',e.bon||'—'],['Fournisseur',e.fournisseur||'—'])}rows.push(['Observation',e.obs||'—']);
+  await save();toast(id?'Modifié':'Enregistré ✓','ok');resetGE();renderGE()};
+async function showGE(id){const e=(S.ge||[]).find(x=>x.id===id);if(!e)return;
+  const g=S.geGroups.find(x=>x.id===e.group);
+  const rows=[['Groupe',g?g.nom:'—'],['Date',fdate(e.date)]];
+  if(e.heures)rows.push(['Heures',fmt(e.heures)+' h']);
+  if(e.litres)rows.push(['Carburant',fmt(e.litres)+' L']);
+  if(e.heures&&e.litres)rows.push(['Consommation',fmt(e.litres/e.heures)+' L/h']);
+  rows.push(['Saisi le',fdatetime(e.ts)]);
   const r=await modal(`<h3>Détail</h3><div class="kv">${rows.map(([k,x])=>`<div><b>${k}</b>${esc(x)}</div>`).join('')}</div>`,[{t:'Supprimer',cls:'ghost'},{t:'Modifier',cls:'ghost'},{t:'Fermer',cls:''}]);
   if(r===0){const c=await modal('<h3>Supprimer cette entrée ?</h3>',[{t:'Annuler'},{t:'Supprimer',cls:'out'}]);if(c===1){const c2=await modal('<h3>Confirmer la suppression</h3><p>Cette action est irréversible.</p>',[{t:'Annuler'},{t:'Confirmer',cls:'out'}]);if(c2===1){S.ge=S.ge.filter(x=>x.id!==id);await save();toast('Supprimé','del');renderGE()}}}
   if(r===1){editGE(e)}}
-function editGE(e){const t=e.type;geTab(t);const F=document.getElementById('fG'+t);F.id.value=e.id;F.date.value=e.date;
-  if(t==='H'){F.heures.value=e.heures}else{F.litres.value=e.litres;F.bon.value=e.bon||'';F.fournisseur.value=e.fournisseur||''}
-  F.obs.value=e.obs||'';document.getElementById('subG'+t).textContent='Enregistrer la modification';document.getElementById('cancelG'+t).style.display='block';
+function editGE(e){if(e.group&&e.group!==curGE){curGE=e.group;renderGEGroups()}
+  const F=document.getElementById('fGE');F.id.value=e.id;F.date.value=e.date;
+  F.heures.value=e.heures||'';F.litres.value=e.litres||'';
+  document.getElementById('subGE').textContent='Enregistrer la modification';document.getElementById('cancelGE').style.display='block';
   F.querySelector('input[name="date"]').scrollIntoView({behavior:'smooth',block:'center'})}
+async function editGEGroup(gid){
+  const g=S.geGroups.find(x=>x.id===(gid||curGE))||curGEGroup();curGE=g.id;renderGEGroups();renderGE();
+  const r=await modal(`<h3>Modifier le groupe</h3><label>Nom</label><input id="mdGEName" value="${esc(g.nom)}"><label>Référence <span class="opt">(optionnel)</span></label><input id="mdGERef" value="${esc(g.ref||'')}">`,[{t:'Enregistrer'},{t:'Supprimer le groupe',cls:'ghost out'},{t:'Annuler',cls:'ghost'}]);
+  if(r===0){g.nom=document.getElementById('mdGEName').value.trim()||g.nom;g.ref=document.getElementById('mdGERef').value.trim();await save();renderGEGroups();toast('Groupe modifié','ok')}
+  if(r===1){if(S.geGroups.length<=1)return toast('Il faut au moins un groupe','err');
+    const ge=geEntries();if(ge.length>0){const c=await modal(`<h3>Supprimer « ${esc(g.nom)} » ?</h3><p>${ge.length} entrée(s) seront supprimées.</p>`,[{t:'Annuler'},{t:'Supprimer',cls:'out'}]);if(c!==1)return;const c2=await modal('<h3>Confirmer la suppression</h3><p>Cette action est irréversible.</p>',[{t:'Annuler'},{t:'Confirmer',cls:'out'}]);if(c2!==1)return;S.ge=S.ge.filter(x=>x.group!==g.id)}
+    S.geGroups=S.geGroups.filter(x=>x.id!==g.id);curGE=S.geGroups[0].id;await save();renderGEGroups();renderGE();toast('Groupe supprimé','del')}
+}
+async function exportGEMenu(){
+  const g=curGEGroup();const all=geEntries().sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);
+  const r=await modal(`<h3>Exporter — ${esc(g.nom)}</h3><p>${all.length} entrée(s)</p>`,[{t:'Excel (.xlsx)',cls:''},{t:'PDF',cls:'ghost'},{t:'Annuler',cls:'ghost'}]);
+  if(r===0)exportGEXLSX(g,all);if(r===1)exportGEPDF(g,all);
+}
+function exportGEXLSX(g,all){
+  const s=XLSX.S;const r2=v=>Math.round(v*100)/100;const label=g.nom+(g.ref?' — '+g.ref:'');
+  const tH=all.reduce((a,e)=>a+(e.heures||0),0);const tL=all.reduce((a,e)=>a+(e.litres||0),0);
+  const rows=[[{v:label,s:s.TITLE}],[{v:'Total : '+r2(tH)+' h · '+r2(tL)+' L'+(tH>0?' · '+r2(tL/tH)+' L/h':''),s:0}],[]];
+  rows.push(['Date','Heures','Litres','L/h'].map(h=>({v:h,s:s.HDR})));
+  for(const e of all){const ch=e.heures&&e.litres?r2(e.litres/e.heures):0;
+    rows.push([{v:fdate(e.date),s:s.GE},{v:parseFloat(e.heures)||0,s:s.GE_N},{v:parseFloat(e.litres)||0,s:s.GE_N},{v:ch||'',s:ch?s.GE_N:s.GE}])}
+  const data=XLSX.book([{name:g.nom,rows,cols:[13,14,14,14],freeze:4,merges:['A1:D1']}]);
+  download(`GE_${g.nom.replace(/\s+/g,'_')}_${todayISO()}.xlsx`,data,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast('Export Excel téléchargé','ok');
+}
+function exportGEPDF(g,all){
+  const r2=v=>Math.round(v*100)/100;const label=g.nom+(g.ref?' — '+g.ref:'');
+  const rows=[];for(const e of all){const ch=e.heures&&e.litres?fmt(r2(e.litres/e.heures)):'';
+    rows.push({cells:[fdate(e.date),e.heures?fmt(r2(e.heures)):'',e.litres?fmt(r2(e.litres)):'',ch],type:'E'})}
+  const data=PDFG.table({title:label,subtitle:'Exporté le '+fdate(todayISO())+' · '+all.length+' entrée(s)',
+    headers:['Date','Heures (h)','Litres (L)','Consommation (L/h)'],colWidths:[20,20,20,25],rightAlign:{1:true,2:true,3:true},rows});
+  download(`GE_${g.nom.replace(/\s+/g,'_')}_${todayISO()}.pdf`,data,'application/pdf');toast('Export PDF téléchargé','ok');
+}
 
 /* ========= Réglages ========= */
 function renderMats(){
@@ -263,8 +320,9 @@ function exportCSV(){const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';const n
   for(const m of S.mats){let e=0,s=0;S.mv.forEach(v=>{if(v.mat===m.id)v.type==='E'?e+=v.qte:s+=v.qte});L.push([q(m.nom),q(m.unite),n(e),n(s),n(e-s),n(m.seuil),q(statut(e-s,m.seuil)[0])].join(';'))}
   L.push('','MOUVEMENTS',['Date','Type','Matériau','Quantité','Unité','N° bon','Fournisseur','Observation','Photo'].map(q).join(';'));
   for(const v of [...S.mv].sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts)){const m=matById(v.mat)||{nom:'?',unite:''};L.push([fdate(v.date),q(v.type==='E'?'Entrée':'Sortie'),q(m.nom),n(v.qte),q(m.unite),q(v.bon),q(v.fournisseur),q(v.obs),q(v.photo?'oui':'')].join(';'))}
-  if(S.ge?.length){L.push('','CARNET GROUPE ÉLECTROGÈNE',['Date','Type','Heures','Litres','N° bon','Fournisseur','Observation'].map(q).join(';'));
-  for(const e of [...S.ge].sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts)){L.push([fdate(e.date),q(e.type==='H'?'Heures':'Carburant'),e.type==='H'?n(e.heures):'',e.type==='C'?n(e.litres):'',q(e.bon||''),q(e.fournisseur||''),q(e.obs||'')].join(';'))}}
+  if(S.ge?.length){for(const g of S.geGroups){const ge=[...S.ge].filter(e=>e.group===g.id).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);
+    if(!ge.length)continue;L.push('',g.nom+(g.ref?' — '+g.ref:''),['Date','Heures','Litres','L/h'].map(q).join(';'));
+    for(const e of ge){const ch=e.heures&&e.litres?n(e.litres/e.heures):'';L.push([fdate(e.date),e.heures?n(e.heures):'',e.litres?n(e.litres):'',ch].join(';'))}}}
   download(`Stock_${todayISO()}.csv`,'﻿'+L.join('\r\n'),'text/csv;charset=utf-8');toast('Export téléchargé','ok')}
 function exportXLSX(){const s=XLSX.S;const today=fdate(todayISO());
   const r2=v=>Math.round(v*100)/100;
@@ -280,18 +338,20 @@ function exportXLSX(){const s=XLSX.S;const today=fdate(todayISO());
   for(const v of[...S.mv].sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts)){
     const isE=v.type==='E';const sc=isE?s.IN:s.OUT;const sn=isE?s.IN_N:s.OUT_N;const m=matById(v.mat)||{nom:'?',unite:''};
     mR.push([{v:fdate(v.date),s:sc},{v:isE?'Entrée':'Sortie',s:sc},{v:v.bon||'',s:sc},{v:m.nom,s:sc},{v:r2(v.qte),s:sn},{v:m.unite,s:sc},{v:v.fournisseur||'',s:sc},{v:v.obs||'',s:sc}])}
-  // Feuille Groupe Électrogène
-  const ge=S.ge||[];
-  const tH=ge.filter(e=>e.type==='H').reduce((a,e)=>a+(parseFloat(e.heures)||0),0);
-  const tL=ge.filter(e=>e.type==='C').reduce((a,e)=>a+(parseFloat(e.litres)||0),0);
-  const gR=[[{v:'CARNET GROUPE ÉLECTROGÈNE',s:s.TITLE}],[{v:'Total : '+r2(tH)+' h de fonctionnement · '+r2(tL)+' L de carburant · '+ge.filter(e=>e.type==='C').length+' ravitaillement(s)',s:0}],[]];
-  gR.push(['Date','Type','Heures','Litres','N° bon','Fournisseur','Observation'].map(h=>({v:h,s:s.HDR})));
-  for(const e of[...ge].sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts)){const isH=e.type==='H';
-    gR.push([{v:fdate(e.date),s:s.GE},{v:isH?'Heures de fonctionnement':'Ravitaillement carburant',s:s.GE},isH?{v:parseFloat(e.heures)||0,s:s.GE_N}:{v:'',s:s.GE},!isH?{v:parseFloat(e.litres)||0,s:s.GE_N}:{v:'',s:s.GE},{v:e.bon||'',s:s.GE},{v:e.fournisseur||'',s:s.GE},{v:e.obs||'',s:s.GE}])}
+  // Feuilles Groupes Électrogènes (un onglet par groupe)
+  const geSheets=[];
+  for(const g of S.geGroups){const ge=(S.ge||[]).filter(e=>e.group===g.id).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);
+    const label=g.nom+(g.ref?' — '+g.ref:'');
+    const tH=ge.reduce((a,e)=>a+(parseFloat(e.heures)||0),0);const tL=ge.reduce((a,e)=>a+(parseFloat(e.litres)||0),0);
+    const gR=[[{v:label,s:s.TITLE}],[{v:'Total : '+r2(tH)+' h · '+r2(tL)+' L'+(tH>0?' · '+r2(tL/tH)+' L/h':''),s:0}],[]];
+    gR.push(['Date','Heures','Litres','L/h'].map(h=>({v:h,s:s.HDR})));
+    for(const e of ge){const ch=e.heures&&e.litres?r2(e.litres/e.heures):0;
+      gR.push([{v:fdate(e.date),s:s.GE},{v:parseFloat(e.heures)||0,s:s.GE_N},{v:parseFloat(e.litres)||0,s:s.GE_N},{v:ch||'',s:ch?s.GE_N:s.GE}])}
+    geSheets.push({name:g.nom.slice(0,31),rows:gR,cols:[13,14,14,14],freeze:4,merges:['A1:D1']})}
   const data=XLSX.book([
     {name:'Stock',rows:sR,cols:[24,10,15,14,16,16,15],freeze:4,merges:['A1:G1']},
     {name:'Mouvements',rows:mR,cols:[13,10,14,24,14,10,20,30],freeze:3,merges:['A1:H1']},
-    {name:'Groupe Électrogène',rows:gR,cols:[13,30,12,12,14,20,30],freeze:4,merges:['A1:G1']}
+    ...geSheets
   ]);
   download(`Export_Stock_${todayISO()}.xlsx`,data,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast('Export XLSX téléchargé','ok')}
 async function backup(){const data={app:'stock-materiaux',version:1,date:new Date().toISOString(),state:S,photos:await phAll()};download(`Sauvegarde_Stock_${todayISO()}.json`,JSON.stringify(data),'application/json');toast('Sauvegarde téléchargée','ok')}
@@ -366,7 +426,7 @@ async function changePwd(){
   if(!db){document.getElementById('warnstore').style.display='block';document.getElementById('lockScreen').style.display='none'}
   try{navigator.storage?.persist?.()}catch(e){}
   if(db)await initLock();
-  const st=db?await kvGet('state'):null;S=st||seed();S.ge=S.ge||[];S.conv=S.conv||{};if(!st)await save();
-  document.getElementById('fE').date.value=todayISO();document.getElementById('fS').date.value=todayISO();document.getElementById('fGH').date.value=todayISO();document.getElementById('fGC').date.value=todayISO();
-  fillSelects();renderStock();
+  const st=db?await kvGet('state'):null;S=st||seed();S.ge=S.ge||[];S.conv=S.conv||{};initGEGroups();if(!st)await save();
+  document.getElementById('fE').date.value=todayISO();document.getElementById('fS').date.value=todayISO();document.getElementById('fGE').date.value=todayISO();
+  renderGEGroups();fillSelects();renderStock();
 })();
