@@ -148,6 +148,60 @@ function renderHisto(keep){
     return `<div class="mv" onclick="showMv('${v.id}')" style="cursor:pointer"><div class="ic ${v.type}">${v.type==='E'?'↓':'↑'}</div><div class="b"><div class="t">${esc(m.nom)} ${v.photo?'<span class="cam">📎</span>':''}</div><div class="d">${det}</div></div><div class="q ${v.type}">${v.type==='E'?'+':'−'}${fmt(convQte(v.mat,v.qte))} ${esc(u)}</div></div>`}).join('')||'<div class="empty">Aucun mouvement</div>';
 }
 ['hType','hMat','hMois'].forEach(i=>document.getElementById(i).onchange=()=>renderHisto(true));
+
+function getFilteredMv(){
+  const t=document.getElementById('hType').value;
+  const hm=document.getElementById('hMat');
+  const hmo=document.getElementById('hMois');
+  return S.mv.filter(v=>(!t||v.type===t)&&(!hm.value||v.mat===hm.value)&&(!hmo.value||v.date.startsWith(hmo.value))).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);
+}
+function histoFilterLabel(){
+  const parts=[];
+  const t=document.getElementById('hType').value;
+  if(t)parts.push(t==='E'?'Entrées':'Sorties');
+  const hm=document.getElementById('hMat').value;
+  if(hm){const m=matById(hm);if(m)parts.push(m.nom)}
+  const hmo=document.getElementById('hMois').value;
+  if(hmo)parts.push(new Date(hmo+'-15').toLocaleDateString('fr-FR',{month:'long',year:'numeric'}));
+  return parts.length?parts.join(' — '):'Tous les mouvements';
+}
+async function exportHistoMenu(){
+  const r=await modal('<h3>Exporter l\'historique filtré</h3><p>'+esc(histoFilterLabel())+' ('+getFilteredMv().length+' mouvements)</p>',[{t:'Excel (.xlsx)',cls:''},{t:'PDF',cls:'ghost'},{t:'Annuler',cls:'ghost'}]);
+  if(r===0)exportHistoXLSX();
+  if(r===1)exportHistoPDF();
+}
+function exportHistoXLSX(){
+  const s=XLSX.S;const L=getFilteredMv();const r2=v=>Math.round(v*100)/100;
+  const rows=[[{v:'HISTORIQUE — '+histoFilterLabel(),s:s.TITLE}],[{v:'Exporté le '+fdate(todayISO())+' · '+L.length+' mouvement(s)',s:0}],[]];
+  rows.push(['Date','Type','N° bon','Matériau','Quantité','Unité','Fournisseur','Observation'].map(h=>({v:h,s:s.HDR})));
+  for(const v of L){
+    const isE=v.type==='E';const sc=isE?s.IN:s.OUT;const sn=isE?s.IN_N:s.OUT_N;const m=matById(v.mat)||{nom:'?',unite:''};
+    rows.push([{v:fdate(v.date),s:sc},{v:isE?'Entrée':'Sortie',s:sc},{v:v.bon||'',s:sc},{v:m.nom,s:sc},{v:r2(v.qte),s:sn},{v:m.unite,s:sc},{v:v.fournisseur||'',s:sc},{v:v.obs||'',s:sc}]);
+  }
+  const data=XLSX.book([{name:'Historique',rows,cols:[13,10,14,24,14,10,20,30],freeze:4,merges:['A1:H1']}]);
+  download(`Historique_${todayISO()}.xlsx`,data,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast('Export Excel téléchargé','ok');
+}
+function exportHistoPDF(){
+  const L=getFilteredMv();const label=histoFilterLabel();
+  let html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Historique — '+label+'</title><style>';
+  html+='*{margin:0;padding:0;box-sizing:border-box}body{font-family:Arial,sans-serif;padding:20px;color:#1e293b}';
+  html+='h1{font-size:16px;margin-bottom:4px}p.sub{font-size:12px;color:#64748b;margin-bottom:16px}';
+  html+='table{width:100%;border-collapse:collapse;font-size:11px}th{background:#1F3864;color:#fff;padding:6px 8px;text-align:left}';
+  html+='td{padding:5px 8px;border-bottom:1px solid #e2e8f0}tr:nth-child(even){background:#f8fafc}';
+  html+='.in{color:#166534}.out{color:#991b1b}.qn{text-align:right;font-weight:600}';
+  html+='@media print{body{padding:10px}@page{size:landscape;margin:12mm}.noprint{display:none}}';
+  html+='</style></head><body>';
+  html+='<p class="noprint" style="background:#1F3864;color:#fff;padding:10px 16px;border-radius:6px;margin-bottom:16px;font-size:13px">Ouvrez ce fichier dans un navigateur puis faites <b>Ctrl+P</b> → Enregistrer en PDF</p>';
+  html+='<h1>Historique — '+label+'</h1>';
+  html+='<p class="sub">Exporté le '+fdate(todayISO())+' · '+L.length+' mouvement(s)</p>';
+  html+='<table><thead><tr><th>Date</th><th>Type</th><th>N° bon</th><th>Matériau</th><th style="text-align:right">Quantité</th><th>Unité</th><th>Fournisseur</th><th>Observation</th></tr></thead><tbody>';
+  for(const v of L){const m=matById(v.mat)||{nom:'?',unite:''};const isE=v.type==='E';const cls=isE?'in':'out';
+    html+='<tr class="'+cls+'"><td>'+fdate(v.date)+'</td><td>'+(isE?'Entrée':'Sortie')+'</td><td>'+(v.bon||'—')+'</td><td>'+m.nom+'</td><td class="qn">'+fmt(v.qte)+'</td><td>'+m.unite+'</td><td>'+(v.fournisseur||'—')+'</td><td>'+(v.obs||'—')+'</td></tr>';
+  }
+  html+='</tbody></table></body></html>';
+  download(`Historique_${todayISO()}.html`,html,'text/html');toast('Fichier PDF téléchargé — ouvrez-le et imprimez (Ctrl+P)','ok');
+}
+
 async function showMv(id){const v=S.mv.find(x=>x.id===id);const m=matById(v.mat)||{nom:'?',unite:''};const ph=v.photo?await phGet(v.photo):null;const u=convUnite(v.mat);
   const rows=[['Type',v.type==='E'?'Entrée':'Sortie'],['Date',fdate(v.date)],['Matériau',m.nom],['Quantité',fmt(convQte(v.mat,v.qte))+' '+u],[v.type==='E'?'N° bon / BL':'N° bon sortie',v.bon||'—']];
   if(v.type==='E'){rows.push(['Fournisseur',v.fournisseur||'—'],['Observation',v.obs||'—'])}else{rows.push(['Stock après',fmt(convQte(v.mat,stockAfter(v)))+' '+u])}
