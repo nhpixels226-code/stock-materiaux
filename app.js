@@ -182,24 +182,15 @@ function exportHistoXLSX(){
   download(`Historique_${todayISO()}.xlsx`,data,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');toast('Export Excel téléchargé','ok');
 }
 function exportHistoPDF(){
-  const L=getFilteredMv();const label=histoFilterLabel();
-  let html='<!DOCTYPE html><html><head><meta charset="utf-8"><title>Historique — '+label+'</title><style>';
-  html+='*{margin:0;padding:0;box-sizing:border-box}body{font-family:Arial,sans-serif;padding:20px;color:#1e293b}';
-  html+='h1{font-size:16px;margin-bottom:4px}p.sub{font-size:12px;color:#64748b;margin-bottom:16px}';
-  html+='table{width:100%;border-collapse:collapse;font-size:11px}th{background:#1F3864;color:#fff;padding:6px 8px;text-align:left}';
-  html+='td{padding:5px 8px;border-bottom:1px solid #e2e8f0}tr:nth-child(even){background:#f8fafc}';
-  html+='.in{color:#166534}.out{color:#991b1b}.qn{text-align:right;font-weight:600}';
-  html+='@media print{body{padding:10px}@page{size:landscape;margin:12mm}.noprint{display:none}}';
-  html+='</style></head><body>';
-  html+='<p class="noprint" style="background:#1F3864;color:#fff;padding:10px 16px;border-radius:6px;margin-bottom:16px;font-size:13px">Ouvrez ce fichier dans un navigateur puis faites <b>Ctrl+P</b> → Enregistrer en PDF</p>';
-  html+='<h1>Historique — '+label+'</h1>';
-  html+='<p class="sub">Exporté le '+fdate(todayISO())+' · '+L.length+' mouvement(s)</p>';
-  html+='<table><thead><tr><th>Date</th><th>Type</th><th>N° bon</th><th>Matériau</th><th style="text-align:right">Quantité</th><th>Unité</th><th>Fournisseur</th><th>Observation</th></tr></thead><tbody>';
-  for(const v of L){const m=matById(v.mat)||{nom:'?',unite:''};const isE=v.type==='E';const cls=isE?'in':'out';
-    html+='<tr class="'+cls+'"><td>'+fdate(v.date)+'</td><td>'+(isE?'Entrée':'Sortie')+'</td><td>'+(v.bon||'—')+'</td><td>'+m.nom+'</td><td class="qn">'+fmt(v.qte)+'</td><td>'+m.unite+'</td><td>'+(v.fournisseur||'—')+'</td><td>'+(v.obs||'—')+'</td></tr>';
+  const L=getFilteredMv();const label=histoFilterLabel();const r2=v=>Math.round(v*100)/100;
+  const rows=[];
+  for(const v of L){const m=matById(v.mat)||{nom:'?',unite:''};const isE=v.type==='E';
+    rows.push({cells:[fdate(v.date),isE?'Entrée':'Sortie',v.bon||'—',m.nom,fmt(r2(v.qte)),m.unite,v.fournisseur||'—',v.obs||'—'],type:v.type});
   }
-  html+='</tbody></table></body></html>';
-  download(`Historique_${todayISO()}.html`,html,'text/html');toast('Fichier PDF téléchargé — ouvrez-le et imprimez (Ctrl+P)','ok');
+  const data=PDFG.table({title:'Historique — '+label,subtitle:'Exporté le '+fdate(todayISO())+' · '+L.length+' mouvement(s)',
+    headers:['Date','Type','N° bon','Matériau','Quantité','Unité','Fournisseur','Observation'],
+    colWidths:[13,10,14,24,14,10,20,30],rightAlign:{4:true},rows:rows});
+  download('Historique_'+todayISO()+'.pdf',data,'application/pdf');toast('Export PDF téléchargé','ok');
 }
 
 async function showMv(id){const v=S.mv.find(x=>x.id===id);const m=matById(v.mat)||{nom:'?',unite:''};const ph=v.photo?await phGet(v.photo):null;const u=convUnite(v.mat);

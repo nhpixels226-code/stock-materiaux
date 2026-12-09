@@ -1,10 +1,11 @@
-const CACHE_NAME = 'gestion-stock-v10';
+const CACHE_NAME = 'gestion-stock-v12';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './xlsx-gen.js',
+  './pdf-gen.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
   './icons/icon-512.png'
